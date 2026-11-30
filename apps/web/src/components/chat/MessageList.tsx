@@ -149,17 +149,10 @@ export function MessageList({
                     size="sm"
                     shape="rounded"
                     role="img"
-                    className={
-                      'avatar ' +
-                      (system || agent
-                        ? 'egent-avatar'
-                        : owner
-                          ? 'owner-avatar'
-                          : 'colleague-avatar')
-                    }
-                    aria-label={system || agent ? 'Egent 头像' : owner ? 'Owner 头像' : '同事头像'}
+                    className={'avatar ' + (owner ? 'owner-avatar' : 'colleague-avatar')}
+                    aria-label={owner ? 'Owner 头像' : '同事头像'}
                   >
-                    {system || agent ? 'E' : owner ? 'O' : [...(message.sender?.name ?? '同')][0]}
+                    {[...(message.sender?.name ?? '同')][0]}
                   </Avatar>
                 </Button>
               )}

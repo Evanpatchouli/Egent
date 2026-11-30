@@ -149,7 +149,7 @@ export function ChatShell({
               'identity-mark ' + (user.role === 'OWNER' ? 'owner-avatar' : 'colleague-avatar')
             }
           >
-            {user.role === 'OWNER' ? 'O' : [...user.name][0]}
+            {[...user.name][0]}
           </Avatar>
           <span>
             {user.name}

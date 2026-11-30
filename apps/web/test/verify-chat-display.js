@@ -43,6 +43,8 @@ async (page) => {
   );
   const ownAvatar = page.locator('[data-message-id="own"] .agent-avatar-button');
   const otherAvatar = page.locator('[data-message-id="other"] .agent-avatar-button');
+  check((await ownAvatar.innerText()) === '测', 'owner message avatar must use nickname');
+  check((await otherAvatar.innerText()) === '同', 'colleague message avatar must use nickname');
   check(
     (await ownAvatar.boundingBox()).x > (await otherAvatar.boundingBox()).x,
     'own avatar must be on the right',
