@@ -13,6 +13,8 @@ win:
   signExecutable: false
 artifactName: Egent-Setup-${version}-${arch}.${ext}
 nsis:
+  oneClick: false
   perMachine: false
+  allowToChangeInstallationDirectory: true
   createDesktopShortcut: false
   include: apps/desktop/installer.nsh
