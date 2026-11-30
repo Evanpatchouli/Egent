@@ -18,11 +18,12 @@ internal static class PortableLauncher
     {
         try
         {
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string data = Environment.GetEnvironmentVariable("EGENT_DATA_DIR");
-            string application = String.IsNullOrEmpty(data) ? Path.Combine(local, "Egent") : Path.GetFullPath(data);
+            string application = String.IsNullOrEmpty(data)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                    Environment.SpecialFolderOption.DoNotVerify), "Egent")
+                : Path.GetFullPath(data);
             string cache = Path.Combine(application, "portable-runtime");
-            CheckDirectory(local);
             CheckDirectory(application);
             CheckDirectory(cache);
             string runtime = Path.Combine(cache, "runtime-" + PortableMetadata.Payload);
