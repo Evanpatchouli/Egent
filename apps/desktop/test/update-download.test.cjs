@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { downloadAsset, fetchRelease } = require('../update-download.cjs');
+const { downloadAsset, fetchUpdateMetadata } = require('../update-download.cjs');
 
 const bytes = Buffer.from('A release package with enough bytes for a resumed download.');
 const asset = {
@@ -337,7 +337,8 @@ test('a stalled connection is aborted and retried with a fresh timeout', async (
 test('transient release-metadata failures retry, but a permanent HTTP error does not', async () => {
   let requests = 0;
   const events = [];
-  const release = await fetchRelease({
+  const release = await fetchUpdateMetadata({
+    url: 'https://example.com/update.json',
     signal: new AbortController().signal,
     progress: (event) => events.push(event),
     wait: noWait,
@@ -356,7 +357,8 @@ test('transient release-metadata failures retry, but a permanent HTTP error does
   );
   requests = 0;
   await assert.rejects(
-    fetchRelease({
+    fetchUpdateMetadata({
+      url: 'https://example.com/update.json',
       signal: new AbortController().signal,
       progress() {},
       wait: noWait,
@@ -372,7 +374,8 @@ test('transient release-metadata failures retry, but a permanent HTTP error does
 
 test('an incomplete metadata response is retried before selecting an asset', async () => {
   let requests = 0;
-  const release = await fetchRelease({
+  const release = await fetchUpdateMetadata({
+    url: 'https://example.com/update.json',
     signal: new AbortController().signal,
     progress() {},
     wait: noWait,

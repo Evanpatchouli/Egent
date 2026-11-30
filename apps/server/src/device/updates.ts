@@ -4,7 +4,8 @@ import prerelease from 'semver/functions/prerelease.js';
 import { EGENT_VERSION, type UpdateCheckResult } from '@egent/shared';
 import { recordUpdate } from './notifications.js';
 
-const releaseUrl = 'https://api.github.com/repos/Evanpatchouli/Egent/releases/latest';
+const releases = 'https://github.com/Evanpatchouli/Egent/releases';
+const releaseUrl = releases + '/latest';
 const interval = 5 * 60 * 1000;
 
 /** One backend-owned checker continues while the renderer is hidden. */
@@ -41,21 +42,20 @@ export class UpdateChecker {
     const timeout = AbortSignal.timeout(15000);
     try {
       const response = await this.get(releaseUrl, {
+        method: 'HEAD',
         signal: AbortSignal.any([this.controller.signal, timeout]),
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Egent' },
-        redirect: 'error',
+        redirect: 'manual',
       });
       if (response.status === 404) return { status: 'empty' };
-      if (!response.ok) throw new Error('GitHub 返回 HTTP ' + response.status + '，请稍后重试。');
-      const release = (await response.json()) as {
-        tag_name?: unknown;
-        draft?: unknown;
-        prerelease?: unknown;
-      };
-      const latest = typeof release.tag_name === 'string' ? valid(release.tag_name) : null;
-      if (!latest) throw new Error('发行版标签缺少有效版本号。');
-      if (release.draft || release.prerelease || prerelease(latest) || !gt(latest, this.current))
-        return { status: 'current' };
+      if (![301, 302, 303, 307, 308].includes(response.status))
+        throw new Error('GitHub 返回 HTTP ' + response.status + '，请稍后重试。');
+      const location = response.headers.get('location');
+      const target = location ? URL.parse(location, releaseUrl) : null;
+      if (target?.href === releases) return { status: 'empty' };
+      const latest = valid(target?.pathname.split('/').at(-1) ?? '');
+      if (!latest || target?.href !== releases + '/tag/v' + latest)
+        throw new Error('GitHub 返回的发行版地址缺少有效版本号。');
+      if (prerelease(latest) || !gt(latest, this.current)) return { status: 'current' };
       if (this.controller.signal.aborted) return { status: 'error', message: '检查已取消。' };
       await recordUpdate(latest);
       return { status: 'available', version: latest };

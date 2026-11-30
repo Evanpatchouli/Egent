@@ -8,6 +8,8 @@ process.env.EGENT_DATA_DIR = await mkdtemp(root + '.tmp/update-checker-');
 const { initializeDatabase, prisma } = await import('@egent/database');
 await initializeDatabase();
 const { UpdateChecker } = await import('../src/device/updates.js');
+const releaseRoot = 'https://github.com/Evanpatchouli/Egent/releases';
+const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
 
 try {
   await test('the notification migration preserves data from an existing device database', async () => {
@@ -33,9 +35,12 @@ try {
   await test('startup and five-minute checks deduplicate a release without resetting read state', async (t) => {
     t.mock.timers.enable({ apis: ['setInterval'] });
     let calls = 0;
-    const fetchRelease: typeof fetch = async () => {
+    const fetchRelease: typeof fetch = async (url, options) => {
       calls++;
-      return Response.json({ tag_name: 'v1.2.3', draft: false, prerelease: false });
+      assert.equal(url, releaseRoot + '/latest');
+      assert.equal(options?.method, 'HEAD');
+      assert.equal(options?.redirect, 'manual');
+      return redirect(releaseRoot + '/tag/v1.2.3');
     };
     const checker = new UpdateChecker(fetchRelease, '1.2.0');
     checker.start();
@@ -58,17 +63,22 @@ try {
     await checker.stop();
   });
 
-  await test('errors, missing releases, prereleases, and older versions do not create notices', async () => {
-    for (const response of [
-      new Response(null, { status: 404 }),
-      Response.json({ tag_name: 'v2.0.0-rc.1', prerelease: true }),
-      Response.json({ tag_name: 'v2.0.0', draft: true }),
-      Response.json({ tag_name: 'v1.0.0' }),
-      Response.json({ tag_name: 'wrong' }),
-      new Response(null, { status: 500 }),
-    ]) {
+  await test('only a stable newer tag in the Egent repository can create a notice', async () => {
+    const cases = [
+      [new Response(null, { status: 404 }), 'empty'],
+      [redirect('/Evanpatchouli/Egent/releases'), 'empty'],
+      [redirect(releaseRoot + '/tag/v2.0.0-rc.1'), 'current'],
+      [redirect(releaseRoot + '/tag/v1.0.0'), 'current'],
+      [redirect(releaseRoot + '/tag/wrong'), 'error'],
+      [redirect('https://github.com/other/Egent/releases/tag/v2.0.0'), 'error'],
+      [redirect('https://example.com/Evanpatchouli/Egent/releases/tag/v2.0.0'), 'error'],
+      [new Response(null, { status: 302 }), 'error'],
+      [new Response(null, { status: 429 }), 'error'],
+      [new Response(null, { status: 500 }), 'error'],
+    ] as const;
+    for (const [response, status] of cases) {
       const checker = new UpdateChecker(async () => response, '1.2.0');
-      assert.notEqual((await checker.check()).status, 'available');
+      assert.equal((await checker.check()).status, status);
       await checker.stop();
     }
     assert.equal(await prisma.notification.count(), 1);

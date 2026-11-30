@@ -2,7 +2,6 @@ const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const latest = 'https://api.github.com/repos/Evanpatchouli/Egent/releases/latest';
 const retryLimit = 3;
 const waitForRetry = (milliseconds, signal) => delay(milliseconds, undefined, { signal });
 
@@ -37,12 +36,21 @@ async function retry(operation, { signal, wait, onRetry, message }) {
   }
 }
 
-async function fetchRelease({ fetch, signal, progress, wait = waitForRetry, timeoutMs = 15000 }) {
+async function fetchUpdateMetadata({
+  url,
+  allowMissing = false,
+  fetch,
+  signal,
+  progress,
+  wait = waitForRetry,
+  timeoutMs = 15000,
+}) {
   return retry(
     async () => {
       let response;
       try {
-        response = await fetch(latest, {
+        response = await fetch(url, {
+          headers: { Accept: 'application/json' },
           credentials: 'omit',
           cache: 'no-store',
           signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
@@ -53,6 +61,7 @@ async function fetchRelease({ fetch, signal, progress, wait = waitForRetry, time
       }
       if (!response.ok) {
         discard(response.body);
+        if (allowMissing && response.status === 404) return undefined;
         const error = new Error('无法读取发行信息（HTTP ' + response.status + '）。');
         if (transientStatus(response.status)) throw new RetryableError(error);
         throw error;
@@ -226,4 +235,4 @@ async function downloadAsset({
   progress({ percent: 100 });
 }
 
-module.exports = { downloadAsset, fetchRelease };
+module.exports = { downloadAsset, fetchUpdateMetadata };

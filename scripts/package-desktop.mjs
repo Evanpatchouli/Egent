@@ -11,6 +11,17 @@ const output = path.resolve(process.argv[2] ?? path.dirname(portableExe));
 const artifact = (file) => path.join(output, path.basename(file));
 const unpacked = path.join(output, path.basename(path.dirname(unpackedExe)));
 const options = { windowsHide: true, stdio: 'inherit' };
+
+async function describeArtifact(file) {
+  const hash = createHash('sha256');
+  let size = 0;
+  for await (const chunk of createReadStream(file)) {
+    hash.update(chunk);
+    size += chunk.length;
+  }
+  return { name: path.basename(file), size, sha256: hash.digest('hex') };
+}
+
 execFileSync(
   process.execPath,
   [
@@ -87,7 +98,14 @@ try {
     ],
     options,
   );
+  const assets = await Promise.all([
+    describeArtifact(temporaryExe),
+    describeArtifact(artifact(setupExe)),
+  ]);
+  const manifest = path.join(staging, 'update.json');
+  await writeFile(manifest, JSON.stringify({ version, assets }, null, 2) + '\n');
   await rename(temporaryExe, artifact(portableExe));
+  await rename(manifest, path.join(output, 'update.json'));
 } finally {
   await rm(staging, { recursive: true, force: true });
 }

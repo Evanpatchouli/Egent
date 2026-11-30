@@ -3,9 +3,10 @@ const fs = require('node:fs/promises');
 const { readFileSync } = require('node:fs');
 const { spawn } = require('node:child_process');
 const semver = require('semver');
-const { downloadAsset, fetchRelease } = require('./update-download.cjs');
+const { downloadAsset, fetchUpdateMetadata } = require('./update-download.cjs');
 
 const repository = 'https://github.com/Evanpatchouli/Egent';
+const releaseApi = 'https://api.github.com/repos/Evanpatchouli/Egent/releases/tags/';
 
 function resolveUpdateTarget({ launcher, resources, executable, pid, parentPid }) {
   if (launcher) return { kind: 'portable', executable: launcher, pid: parentPid };
@@ -26,35 +27,54 @@ function resolveUpdateTarget({ launcher, resources, executable, pid, parentPid }
   return null;
 }
 
-function selectAsset(release, current, requested, kind) {
-  const version = semver.valid(release.tag_name);
+async function resolveAsset({ current, requested: version, kind, fetch, signal, progress }) {
   if (
-    !version ||
-    version !== requested ||
+    semver.valid(version) !== version ||
     !semver.gt(version, current) ||
-    semver.prerelease(version) ||
-    release.draft ||
-    release.prerelease
-  ) {
-    throw new Error('发行版本已变化，请重新检查更新。');
-  }
+    semver.prerelease(version)
+  )
+    throw new Error('请求的发行版本无效，请重新检查更新。');
+
+  const tag = 'v' + version;
+  const base = repository + '/releases/download/' + tag + '/';
   const name = (kind === 'installed' ? 'Egent-Setup-' : 'Egent-') + version + '-x64.exe';
-  const url =
-    repository + '/releases/download/' + encodeURIComponent(release.tag_name) + '/' + name;
-  const asset = release.assets?.find(
-    (item) => item.name === name && item.browser_download_url === url,
-  );
+  const url = base + name;
+  const options = { fetch, signal, progress };
+  const manifest = await fetchUpdateMetadata({
+    ...options,
+    url: base + 'update.json',
+    allowMissing: true,
+  });
+  let asset;
+  let hash;
+  if (manifest === undefined) {
+    const release = await fetchUpdateMetadata({ ...options, url: releaseApi + tag });
+    if (release?.tag_name !== tag || release.draft || release.prerelease)
+      throw new Error('发行版本不符，请重新检查更新。');
+    asset = Array.isArray(release.assets)
+      ? release.assets.find((item) => item?.name === name && item.browser_download_url === url)
+      : undefined;
+    const digest = asset?.digest;
+    if (typeof digest === 'string' && digest.startsWith('sha256:')) hash = digest.slice(7);
+  } else {
+    if (manifest?.version !== version) throw new Error('更新清单版本不符，请重新检查更新。');
+    asset = Array.isArray(manifest.assets)
+      ? manifest.assets.find((item) => item?.name === name)
+      : undefined;
+    hash = asset?.sha256;
+  }
   if (
     !asset ||
     !Number.isSafeInteger(asset.size) ||
     asset.size <= 0 ||
     asset.size > 1024 ** 3 ||
-    !/^sha256:[0-9a-f]{64}$/.test(asset.digest)
+    typeof hash !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(hash)
   ) {
     const type = kind === 'installed' ? '安装包' : '便携包';
     throw new Error('该发行版缺少可校验的 Windows x64 ' + type + '。');
   }
-  return { url, size: asset.size, hash: asset.digest.slice(7) };
+  return { url, size: asset.size, hash };
 }
 
 // The helper signals readiness only after opening the process it must wait for
@@ -97,8 +117,14 @@ async function handoff(helper, target, staged, hash, signal) {
 }
 
 async function installUpdate({ root, data, target, current, requested, fetch, progress, signal }) {
-  const metadata = await fetchRelease({ fetch, signal, progress });
-  const asset = selectAsset(metadata, current, requested, target.kind);
+  const asset = await resolveAsset({
+    current,
+    requested,
+    kind: target.kind,
+    fetch,
+    signal,
+    progress,
+  });
   const stagingParent = target.kind === 'portable' ? path.dirname(target.executable) : data;
   const directory = await fs.mkdtemp(path.join(stagingParent, '.egent-update-'));
   const staged = path.join(directory, 'update.exe');
