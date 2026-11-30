@@ -4,9 +4,9 @@
 
 ## 下载与使用
 
-从 [GitHub Releases](https://github.com/Evanpatchouli/Egent/releases/latest) 下载 Windows x64 便携启动器。本地构建产物位于 `release/<版本>/Egent-<版本>-x64.exe`。
+从 [GitHub Releases](https://github.com/Evanpatchouli/Egent/releases/latest) 下载 Windows x64 便携版 `Egent-<版本>-x64.exe` 或安装版 `Egent-Setup-<版本>-x64.exe`。本地构建产物位于 `release/<版本>/`。便携版直接双击运行，首次启动和换用新包时将运行文件解到 `%LOCALAPPDATA%/Egent/portable-runtime`，以后复用。使用 `EGENT_DATA_DIR` 时，运行缓存位于该目录下。已有本机数据目录仍可与安装版共用。
 
-点击标题栏“协作空间”右侧的“更多”（···）→“关于”可查看当前版本。“检查更新”会查询 GitHub 上的最新正式发行版。Windows x64 便携版发现新版本后可点击“立即更新”，通过进度条和百分比查看下载进度。网络中断时会自动重试，每个阶段最多重试 3 次，并在服务器支持时从已下载的位置继续；否则重新下载。下载期间可取消，重试耗尽或校验失败时原启动器不受影响。校验成功后，Egent 退出、在原路径替换启动器并自动重启，原有快捷方式和本机数据可继续使用。启动器所在目录需要可写。源码或解包版可点击“查看发行版”手动下载。0.6.1 及更早版本首次升级到带此功能的版本仍需手动下载一次。
+点击标题栏“协作空间”右侧的“更多”（···）→“关于”可查看当前版本。“检查更新”会查询 GitHub 上的最新正式发行版。便携版和安装版可点击“立即更新”，应用会下载与当前类型对应的包，并显示下载进度。网络中断时会自动重试，每个阶段最多重试 3 次，并在服务器支持时从已下载的位置继续，否则重新下载。下载期间可取消。校验成功后，Egent 退出，便携版在原路径替换启动器，安装版在原目录静默安装，然后自动打开新版。两种方式都保留本机数据。便携启动器所在目录需要可写。源码和手动解包版可点击“查看发行版”手动下载。0.6.1 及更早版本首次升级到支持应用内更新的版本需手动下载一次。
 
 Egent 启动时和运行期间每 5 分钟会自动检查正式发行版，发现新版本后在通知中心生成应用通知；同一版本只生成一次，检查失败会在下次自动重试。隐藏到托盘后检查继续，完全退出后停止。手动检查和自动检查共用版本通知。
 
@@ -159,7 +159,7 @@ Windows 上支持从 PATH 调用全局安装的 `codex.exe` 或 `codex.cmd`，�
 
 ## 开发与构建
 
-要求 Node 24.x、pnpm 10.x。Windows x64 桌面构建使用系统 .NET Framework 4.x 的 C# 编译器生成便携更新助手。首次安装会下载 Electron：
+要求 Node 24.x、pnpm 10.x。Windows x64 桌面构建使用系统 .NET Framework 4.x 的 C# 编译器生成便携启动器和更新助手。首次安装会下载 Electron：
 
 ```powershell
 pnpm install
@@ -181,7 +181,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm build` 会编译工作区、准备桌面应用、打包 Windows x64 产物，并校验两个 EXE 的图标。输出目录 `release/<版本>/` 和便携文件名都取自 `apps/desktop/package.json` 的 `version`。原命令 `pnpm desktop:package` 指向同一流程。只需编译工作区时使用 `pnpm build:packages`。
+`pnpm build` 会编译工作区、准备桌面应用、打包 Windows x64 的便携版和安装版，并校验两个发行 EXE 与解包版 EXE 的图标。输出目录 `release/<版本>/` 和发行文件名都取自 `apps/desktop/package.json` 的 `version`。原命令 `pnpm desktop:package` 指向同一流程。只需编译工作区时使用 `pnpm build:packages`。
 
 桌面应用、健康接口和本机 MCP 服务使用同一个桌面包版本。构建后可运行 `pnpm desktop:verify-mcp`，通过隔离数据目录和模拟 CLI 验证打包程序、健康接口、MCP 的版本及聊天流程；也可在命令后指定便携启动器或解包版 EXE 的路径。
 
@@ -218,9 +218,9 @@ release/
 
 统一图标是透明背景、深色实心圆和白色简约机器人。源文件为 `apps/desktop/assets/icon.png`；多尺寸 Windows 图标为同目录 `icon.ico`（16/24/32/48/64/128/256px）。页面 favicon 使用同一 PNG。
 
-`win.icon` 同时供应用 EXE 和 NSIS portable 启动器使用；`signAndEditExecutable: true` 启用图标资源写入，`signExecutable: false` 单独关闭代码签名。BrowserWindow 的 icon 和 AppUserModelId 也已配置。
+`win.icon` 同时供应用 EXE 和 NSIS 安装包使用，便携启动器在编译时嵌入同一 ICO。`signAndEditExecutable: true` 启用图标资源写入，`signExecutable: false` 单独关闭代码签名。BrowserWindow 的 icon 和 AppUserModelId 也已配置。
 
-重新生成 ICO 使用 PowerShell 7 执行 `./scripts/build-icon.ps1`；修改 PNG 后同步 `apps/web/public/icon.png`，再运行 `pnpm build`。也可单独运行 `pnpm desktop:verify-icons`，验证两个发行 EXE 的图标组逐帧匹配源 ICO。
+重新生成 ICO 使用 PowerShell 7 执行 `./scripts/build-icon.ps1`。修改 PNG 后同步 `apps/web/public/icon.png`，再运行 `pnpm build`。也可单独运行 `pnpm desktop:verify-icons`，验证三个 EXE 的图标组逐帧匹配源 ICO。
 
 生成方式、最终提示词和验收见 [应用图标记录](docs/app-icon.md)。
 

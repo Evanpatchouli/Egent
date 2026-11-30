@@ -21,13 +21,14 @@ await build({
 await cp('apps/desktop/main.cjs', path.join(staging, 'main.cjs'));
 await cp('apps/desktop/update-preload.cjs', path.join(staging, 'update-preload.cjs'));
 await build({
-  entryPoints: ['apps/desktop/portable-update.cjs'],
-  outfile: path.join(staging, 'portable-update.cjs'),
+  entryPoints: ['apps/desktop/desktop-update.cjs'],
+  outfile: path.join(staging, 'desktop-update.cjs'),
   bundle: true,
   platform: 'node',
   format: 'cjs',
   target: 'node24',
 });
+await rm(path.join(staging, 'portable-update.cjs'), { force: true });
 if (process.platform === 'win32') {
   const compiler = path.join(
     process.env.SystemRoot,
@@ -42,7 +43,7 @@ if (process.platform === 'win32') {
       '/optimize+',
       '/reference:System.Windows.Forms.dll',
       '/out:' + path.join(staging, 'EgentUpdate.exe'),
-      path.join(root, 'apps', 'desktop', 'PortableUpdate.cs'),
+      path.join(root, 'apps', 'desktop', 'DesktopUpdate.cs'),
     ],
     { windowsHide: true, stdio: 'inherit' },
   );

@@ -30,6 +30,11 @@ function showWindow() {
 app.setName('Egent');
 app.setAppUserModelId('local.egent.desktop');
 app.setPath('userData', process.env.EGENT_DATA_DIR || path.join(app.getPath('appData'), 'Egent'));
+if (app.isPackaged && process.env.PORTABLE_EXECUTABLE_FILE) {
+  const lease = path.join(path.dirname(process.execPath), '.in-use');
+  // Keep the runtime leased until Electron exits, even if its launcher is stopped.
+  if (fs.existsSync(lease)) fs.openSync(lease, 'r');
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', showWindow);
@@ -42,7 +47,7 @@ else {
         : path.join(__dirname, 'build', 'app');
       const data = process.env.EGENT_DATA_DIR || app.getPath('userData');
       fs.mkdirSync(data, { recursive: true });
-      // Portable extraction paths change. Keep the client-facing launcher at a stable path.
+      // Keep the client-facing launcher stable across runtime updates.
       const quotePath = (p) => '"' + p.replaceAll('%', '%%') + '"';
       fs.writeFileSync(
         path.join(data, 'egent-mcp.cmd'),
@@ -68,8 +73,17 @@ else {
       );
       tray.on('double-click', showWindow);
       let runtimeUrl = null;
-      const launcher =
-        app.isPackaged && process.platform === 'win32' && process.env.PORTABLE_EXECUTABLE_FILE;
+      const updater =
+        app.isPackaged && process.platform === 'win32'
+          ? require(path.join(root, 'desktop-update.cjs'))
+          : null;
+      const updateTarget = updater?.resolveUpdateTarget({
+        launcher: process.env.PORTABLE_EXECUTABLE_FILE,
+        resources: process.resourcesPath,
+        executable: process.execPath,
+        pid: process.pid,
+        parentPid: process.ppid,
+      });
       Menu.setApplicationMenu(null);
       window = new BrowserWindow({
         width: 1280,
@@ -82,15 +96,14 @@ else {
         titleBarStyle: 'hidden',
         titleBarOverlay: { color: '#ffffff', symbolColor: '#2b2b28', height: 48 },
         webPreferences: {
-          ...(launcher && { preload: path.join(root, 'update-preload.cjs') }),
+          ...(updateTarget && { preload: path.join(root, 'update-preload.cjs') }),
           nodeIntegration: false,
           contextIsolation: true,
           sandbox: true,
           backgroundThrottling: false,
         },
       });
-      if (launcher) {
-        const { installPortable } = require(path.join(root, 'portable-update.cjs'));
+      if (updateTarget) {
         function isUpdateSender(event) {
           return (
             runtimeUrl &&
@@ -108,10 +121,10 @@ else {
           if (quitting || updateController) throw new Error('更新正在进行中。');
           updateController = new AbortController();
           try {
-            await installPortable({
+            await updater.installUpdate({
               root,
               data,
-              launcher,
+              target: updateTarget,
               current: app.getVersion(),
               requested,
               fetch: (url, options) => net.fetch(url, options),
@@ -126,7 +139,9 @@ else {
               message: updateController.signal.aborted
                 ? '更新已取消。'
                 : error.code === 'EACCES' || error.code === 'EPERM'
-                  ? '启动器目录没有写入权限，请将便携版移到可写目录后重试。'
+                  ? updateTarget.kind === 'portable'
+                    ? '启动器目录没有写入权限，请将便携版移到可写目录后重试。'
+                    : '没有权限写入更新文件，请检查本机应用数据目录。'
                   : error.message,
             };
           } finally {

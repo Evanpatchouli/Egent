@@ -16,7 +16,7 @@
     "desktop:verify-mcp": "node scripts/verify-mcp.mjs",
     "prepare:packages": "pnpm db:generate && pnpm --filter @egent/shared build && pnpm --filter @egent/database build",
     "build:packages": "pnpm db:generate && pnpm -r build",
-    "build": "pnpm desktop:prepare && electron-builder --config electron-builder.yml --win --x64 --publish never && pnpm desktop:verify-icons",
+    "build": "pnpm desktop:prepare && node scripts/package-desktop.mjs",
     "typecheck": "pnpm prepare:packages && pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",

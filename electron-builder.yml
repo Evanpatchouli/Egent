@@ -7,8 +7,12 @@ directories:
 asar: false
 npmRebuild: false
 win:
-  target: portable
+  target: nsis
   icon: apps/desktop/assets/icon.ico
   signAndEditExecutable: true
   signExecutable: false
-artifactName: Egent-${version}-${arch}.${ext}
+artifactName: Egent-Setup-${version}-${arch}.${ext}
+nsis:
+  perMachine: false
+  createDesktopShortcut: false
+  include: apps/desktop/installer.nsh

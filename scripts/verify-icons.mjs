@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { portableExe, unpackedExe } from './release-paths.mjs';
+import { portableExe, setupExe, unpackedExe } from './release-paths.mjs';
 const require = createRequire(import.meta.url);
 const builderRequire = createRequire(require.resolve('electron-builder'));
 const libraryRequire = createRequire(builderRequire.resolve('app-builder-lib'));
@@ -18,7 +18,7 @@ assert.deepEqual(
   [16, 24, 32, 48, 64, 128, 256],
 );
 const files = process.argv.slice(2);
-if (files.length === 0) files.push(unpackedExe, portableExe);
+if (files.length === 0) files.push(unpackedExe, portableExe, setupExe);
 for (const file of files) {
   const resources = NtExecutableResource.from(NtExecutable.from(await readFile(file)));
   const groups = Resource.IconGroupEntry.fromEntries(resources.entries);
