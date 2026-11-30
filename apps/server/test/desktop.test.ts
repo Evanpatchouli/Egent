@@ -377,6 +377,56 @@ try {
       200,
     );
   });
+  await test('project removal hides only the local history for the selected owner and path', async () => {
+    const hide = '/api/device/projects/hide-conversations';
+    const payload = { hostId: peerId, projectPath: root };
+    assert.equal((await fetch(a.url + hide, { method: 'POST' })).status, 401);
+    assert.equal((await api(a, hide, payload, peerId)).body.error.code, 'PEER_FORBIDDEN');
+    assert.equal((await api(a, hide, { hostId: peerId })).status, 400);
+    assert.equal(
+      (
+        await api(
+          a,
+          '/api/projects/visibility',
+          { projectPath: root, colleagueVisible: true },
+          undefined,
+          'PUT',
+        )
+      ).status,
+      200,
+    );
+    const localHost = (await api(a, '/api/device')).body.deviceId;
+    const local = randomUUID();
+    const remote = [randomUUID(), randomUUID()];
+    for (const [id, hostId, memberIds] of [
+      [local, localHost, []],
+      ...remote.map((id) => [id, peerId, [peerId]]),
+    ]) {
+      assert.equal(
+        (await api(a, '/api/conversations', { id, hostId, memberIds, projectPath: root })).status,
+        200,
+      );
+    }
+    await stop(b.child);
+    const hidden = await api(a, hide, payload);
+    assert.equal(hidden.status, 200);
+    assert.deepEqual(new Set(hidden.body.ids), new Set(remote));
+    assert.deepEqual((await api(a, hide, payload)).body.ids, []);
+    assert.deepEqual(
+      (await api(a, '/api/conversations')).body.map((row: { id: string }) => row.id),
+      [local],
+    );
+    b = await start('beta', 44103);
+    await api(a, '/api/peers/connect', { address: b.url, deviceId: peerId });
+    const ownerRows = (await api(b, '/api/conversations')).body.map(
+      (row: { id: string }) => row.id,
+    );
+    assert.ok(remote.every((id) => ownerRows.includes(id)));
+    assert.deepEqual(
+      (await api(a, '/api/conversations')).body.map((row: { id: string }) => row.id),
+      [local],
+    );
+  });
   console.log('Desktop pair fixture:', data);
 } finally {
   await Promise.all(processes.map(stop));

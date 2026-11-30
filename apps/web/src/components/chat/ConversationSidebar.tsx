@@ -1,5 +1,5 @@
 import { Button, Menu } from '@material-tailwind/react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import type { ConversationInfo } from '@egent/shared';
 /** Only conversation-bearing projects appear, including retained historical project paths. */
 export function ConversationSidebar({
@@ -9,6 +9,7 @@ export function ConversationSidebar({
   onCreate,
   onRefresh,
   onRemove,
+  onRemoveProject,
   refreshing,
 }: {
   conversations: ConversationInfo[];
@@ -17,6 +18,7 @@ export function ConversationSidebar({
   onCreate: () => void;
   onRefresh: () => void;
   onRemove: (conversation: ConversationInfo) => void;
+  onRemoveProject: (project: ConversationInfo) => void;
   refreshing: boolean;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -62,10 +64,10 @@ export function ConversationSidebar({
       <nav aria-label="会话历史">
         {[...groups].map(([path, rows]) => (
           <section className="project-group" key={path}>
-            <Button
-              variant="ghost"
-              ripple
+            <HistoryMenu
               className="project-toggle"
+              menuLabel={rows[0]!.projectName + '的操作'}
+              onRemove={() => onRemoveProject(rows[0]!)}
               title={rows[0]!.projectPath}
               aria-expanded={!collapsed.has(path)}
               onClick={() =>
@@ -80,7 +82,7 @@ export function ConversationSidebar({
               <span aria-hidden>{collapsed.has(path) ? '▸' : '▾'}</span>
               <span>{rows[0]!.projectName}</span>
               <small className="project-owner-label">{rows[0]!.hostName}</small>
-            </Button>
+            </HistoryMenu>
             {collapsed.has(path) && rows.some((item) => item.mentionAlert) && (
               <p className="collapsed-mention conversation-mention">
                 {rows.find((item) => item.mentionAlert)?.mentionAlert?.senderName} @ 了你
@@ -114,6 +116,44 @@ function ConversationMenu({
   onSelect: () => void;
   onRemove: () => void;
 }) {
+  return (
+    <HistoryMenu
+      className={'conversation-link ' + (active ? 'selected' : '')}
+      aria-current={active ? 'page' : undefined}
+      title={item.title}
+      onClick={onSelect}
+      menuLabel={item.title + '的操作'}
+      onRemove={onRemove}
+    >
+      <span className="conversation-copy">
+        <span className="conversation-title">{item.title}</span>
+        {item.mentionAlert && (
+          <span className="conversation-mention" title={`${item.mentionAlert.senderName} @ 了你`}>
+            {item.mentionAlert.senderName} @ 了你
+          </span>
+        )}
+      </span>
+      {item.unreadCount > 0 && (
+        <span className="unread" aria-label={item.unreadCount + ' 条未读'}>
+          {item.unreadCount > 99 ? '99+' : item.unreadCount}
+        </span>
+      )}
+    </HistoryMenu>
+  );
+}
+
+function HistoryMenu({
+  children,
+  menuLabel,
+  onRemove,
+  ...buttonProps
+}: Pick<
+  ComponentProps<'button'>,
+  'children' | 'className' | 'title' | 'onClick' | 'aria-expanded' | 'aria-current'
+> & {
+  menuLabel: string;
+  onRemove: () => void;
+}) {
   const row = useRef<HTMLButtonElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   return (
@@ -122,12 +162,9 @@ function ConversationMenu({
         ref={row}
         variant="ghost"
         ripple
-        className={'conversation-link ' + (active ? 'selected' : '')}
-        aria-current={active ? 'page' : undefined}
         aria-haspopup="menu"
         aria-expanded={!!position}
-        title={item.title}
-        onClick={onSelect}
+        {...buttonProps}
         onContextMenu={(event) => {
           event.preventDefault();
           setPosition({ left: event.clientX, top: event.clientY });
@@ -140,19 +177,7 @@ function ConversationMenu({
           }
         }}
       >
-        <span className="conversation-copy">
-          <span className="conversation-title">{item.title}</span>
-          {item.mentionAlert && (
-            <span className="conversation-mention" title={`${item.mentionAlert.senderName} @ 了你`}>
-              {item.mentionAlert.senderName} @ 了你
-            </span>
-          )}
-        </span>
-        {item.unreadCount > 0 && (
-          <span className="unread" aria-label={item.unreadCount + ' 条未读'}>
-            {item.unreadCount > 99 ? '99+' : item.unreadCount}
-          </span>
-        )}
+        {children}
       </Button>
       {position && (
         <Menu open onOpenChange={() => setPosition(null)} placement="bottom-start" offset={0}>
@@ -163,7 +188,7 @@ function ConversationMenu({
             style={position}
           />
           <Menu.Content
-            aria-label={item.title + '的操作'}
+            aria-label={menuLabel}
             returnFocus={false}
             onKeyDownCapture={(event) => {
               if (event.key === 'Escape') row.current?.focus();

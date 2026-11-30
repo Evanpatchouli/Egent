@@ -20,7 +20,7 @@ import { localUser, deviceUserId, type DeviceIdentity } from './identity.js';
 import { chatEvents } from '../services/chat-events.js';
 import { readModelSettings, writeModelSettings } from '../agent/model-settings.js';
 import { deepSeekStatus, writeDeepSeekSettings } from '../agent/deepseek-settings.js';
-import { dismissMentions, markMentionsRead, recordMention } from './mentions.js';
+import { hideConversationHistory, markMentionsRead, recordMention } from './mentions.js';
 import { NotificationService } from './notifications.js';
 import { UpdateChecker } from './updates.js';
 
@@ -587,10 +587,22 @@ export class DeviceService {
       if (!id) throw new ApiError(400, 'INVALID_CONVERSATION', '会话 ID 无效');
       if (!(await this.allConversations()).some((conversation) => conversation.id === id))
         throw new ApiError(404, 'CONVERSATION_NOT_FOUND', '会话不存在或已从本机历史移除');
-      await prisma.hiddenConversation.upsert({ where: { id }, create: { id }, update: {} });
-      await dismissMentions(id);
-      chatEvents.emit('conversation', id);
+      await hideConversationHistory([id]);
       ctx.body = { ok: true };
+    });
+    router.post('/api/device/projects/hide-conversations', async (ctx) => {
+      const { hostId, projectPath } =
+        (ctx.request.body as { hostId?: unknown; projectPath?: unknown } | undefined) ?? {};
+      if (typeof hostId !== 'string' || !hostId || typeof projectPath !== 'string' || !projectPath)
+        throw new ApiError(400, 'INVALID_PROJECT', '会话项目无效');
+      const ids = (await this.allConversations())
+        .filter(
+          (conversation) =>
+            conversation.hostId === hostId && conversation.projectPath === projectPath,
+        )
+        .map((conversation) => conversation.id);
+      if (ids.length) await hideConversationHistory(ids);
+      ctx.body = { ids };
     });
     router.post('/api/device/nickname', async (ctx) => {
       const name = (ctx.request.body as { name?: unknown })?.name;

@@ -71,14 +71,22 @@ export async function markMentionsRead(conversationId: string, through?: Date) {
   }
 }
 
-export async function dismissMentions(conversationId: string) {
+export async function hideConversationHistory(ids: string[]) {
   const result = await serialWrite(() =>
-    prisma.mentionAlert.updateMany({
-      where: { conversationId, read: false },
-      data: { read: true },
+    prisma.$transaction(async (tx) => {
+      const hidden = await tx.hiddenConversation.findMany({ where: { id: { in: ids } } });
+      const existing = new Set(hidden.map(({ id }) => id));
+      const added = ids.filter((id) => !existing.has(id));
+      if (added.length)
+        await tx.hiddenConversation.createMany({ data: added.map((id) => ({ id })) });
+      return tx.mentionAlert.updateMany({
+        where: { conversationId: { in: ids }, read: false },
+        data: { read: true },
+      });
     }),
   );
   if (result.count) await publishCount();
+  chatEvents.emit('conversation', ids.length === 1 ? ids[0]! : '');
 }
 
 export async function mentionCounts() {

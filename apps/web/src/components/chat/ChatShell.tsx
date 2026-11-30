@@ -27,7 +27,10 @@ export function ChatShell({
   const [active, setActive] = useState<ConversationInfo | null>(null);
   const [picker, setPicker] = useState(false);
   const [invite, setInvite] = useState<ConversationInfo | null>(null);
-  const [removing, setRemoving] = useState<ConversationInfo | null>(null);
+  const [removing, setRemoving] = useState<{
+    item: ConversationInfo;
+    scope: 'conversation' | 'project';
+  } | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState('');
   const [settings, setSettings] = useState(false);
@@ -95,10 +98,21 @@ export function ChatShell({
     setRemoveBusy(true);
     setRemoveError('');
     try {
-      await request('/api/device/conversations/' + removing.id + '/hide', { method: 'POST' });
+      const { item, scope } = removing;
+      let ids: string[];
+      if (scope === 'project') {
+        ({ ids } = await request<{ ids: string[] }>('/api/device/projects/hide-conversations', {
+          method: 'POST',
+          body: { hostId: item.hostId, projectPath: item.projectPath },
+        }));
+      } else {
+        await request('/api/device/conversations/' + item.id + '/hide', { method: 'POST' });
+        ids = [item.id];
+      }
+      const hidden = new Set(ids);
       version.current++;
-      setConversations((rows) => rows.filter((row) => row.id !== removing.id));
-      setActive((selected) => (selected?.id === removing.id ? null : selected));
+      setConversations((rows) => rows.filter((row) => !hidden.has(row.id)));
+      setActive((selected) => (selected && hidden.has(selected.id) ? null : selected));
       setRemoving(null);
     } catch (cause) {
       setRemoveError(cause instanceof Error ? cause.message : '移除失败');
@@ -154,7 +168,11 @@ export function ChatShell({
               onRefresh={() => void manualRefresh()}
               onRemove={(item) => {
                 setRemoveError('');
-                setRemoving(item);
+                setRemoving({ item, scope: 'conversation' });
+              }}
+              onRemoveProject={(item) => {
+                setRemoveError('');
+                setRemoving({ item, scope: 'project' });
               }}
               refreshing={refreshing}
             />
@@ -268,8 +286,10 @@ export function ChatShell({
                 从本机历史移除
               </h2>
               <p>
-                将“{removing.title}
-                ”从本机会话列表移除。会话和消息仍保留在项目设备，其他成员不受影响；目前没有恢复入口。
+                {removing.scope === 'project'
+                  ? `将“${removing.item.projectName}”下的所有会话从本机会话列表移除。`
+                  : `将“${removing.item.title}”从本机会话列表移除。`}
+                会话和消息仍保留在项目设备，其他成员不受影响。目前没有恢复入口。
               </p>
               {removeError && (
                 <p role="alert" className="text-red-700">
