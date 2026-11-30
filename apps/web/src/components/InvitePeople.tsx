@@ -14,12 +14,14 @@ export function InvitePeople({
   selected,
   onChange,
   excluded = [],
+  maxSelected = 19,
   disabled = false,
   onBusy,
 }: {
   selected: PeerContact[];
   onChange: (peers: PeerContact[]) => void;
   excluded?: string[];
+  maxSelected?: number;
   disabled?: boolean;
   onBusy: (busy: boolean) => void;
 }) {
@@ -111,7 +113,7 @@ export function InvitePeople({
             <span>找到 {verified.nickname}</span>
             <Button
               ripple
-              disabled={locked || selected.length >= 19}
+              disabled={locked || selected.length >= maxSelected}
               onClick={() => void add(verified)}
             >
               添加同事
@@ -134,7 +136,7 @@ export function InvitePeople({
                   id={'invite-' + peer.deviceId}
                   className="egent-control"
                   checked={checked}
-                  disabled={locked || (!checked && selected.length >= 19)}
+                  disabled={locked || (!checked && selected.length >= maxSelected)}
                   aria-label={'邀请 ' + peer.nickname}
                   onChange={() =>
                     checked

@@ -25,7 +25,7 @@ export function ChatShell({
   const outbox = useOutbox(connection);
   const [conversations, setConversations] = useState<ConversationInfo[]>([]);
   const [active, setActive] = useState<ConversationInfo | null>(null);
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState<{ project?: ConversationInfo } | null>(null);
   const [invite, setInvite] = useState<ConversationInfo | null>(null);
   const [removing, setRemoving] = useState<{
     item: ConversationInfo;
@@ -164,7 +164,7 @@ export function ChatShell({
               conversations={conversations}
               activeId={active?.id}
               onSelect={choose}
-              onCreate={() => setPicker(true)}
+              onCreate={(project) => setPicker({ project })}
               onRefresh={() => void manualRefresh()}
               onRemove={(item) => {
                 setRemoveError('');
@@ -236,7 +236,7 @@ export function ChatShell({
                 <br />
                 会话会保留在这里，方便继续讨论。
               </p>
-              <Button ripple onClick={() => setPicker(true)}>
+              <Button ripple onClick={() => setPicker({})}>
                 新聊天
               </Button>
               <small>与同事、Owner 实时交流</small>
@@ -264,9 +264,12 @@ export function ChatShell({
       )}
       {picker && (
         <ConnectDialog
-          onClose={() => setPicker(false)}
+          projectContext={
+            picker.project && { project: picker.project, localDeviceId: user.identifier }
+          }
+          onClose={() => setPicker(null)}
           onCreated={(item) => {
-            setPicker(false);
+            setPicker(null);
             choose(item);
             void refresh();
           }}

@@ -15,7 +15,7 @@ export function ConversationSidebar({
   conversations: ConversationInfo[];
   activeId?: string;
   onSelect: (conversation: ConversationInfo) => void;
-  onCreate: () => void;
+  onCreate: (project?: ConversationInfo) => void;
   onRefresh: () => void;
   onRemove: (conversation: ConversationInfo) => void;
   onRemoveProject: (project: ConversationInfo) => void;
@@ -29,7 +29,7 @@ export function ConversationSidebar({
   }
   return (
     <>
-      <Button ripple className="new-chat" onClick={onCreate}>
+      <Button ripple className="new-chat" onClick={() => onCreate()}>
         <span aria-hidden>＋</span> 新聊天
       </Button>
       <div className="sidebar-project-heading">
@@ -67,6 +67,7 @@ export function ConversationSidebar({
             <HistoryMenu
               className="project-toggle"
               menuLabel={rows[0]!.projectName + '的操作'}
+              onCreate={rows[0]!.hostId ? () => onCreate(rows[0]!) : undefined}
               onRemove={() => onRemoveProject(rows[0]!)}
               title={rows[0]!.projectPath}
               aria-expanded={!collapsed.has(path)}
@@ -145,6 +146,7 @@ function ConversationMenu({
 function HistoryMenu({
   children,
   menuLabel,
+  onCreate,
   onRemove,
   ...buttonProps
 }: Pick<
@@ -152,6 +154,7 @@ function HistoryMenu({
   'children' | 'className' | 'title' | 'onClick' | 'aria-expanded' | 'aria-current'
 > & {
   menuLabel: string;
+  onCreate?: () => void;
   onRemove: () => void;
 }) {
   const row = useRef<HTMLButtonElement>(null);
@@ -195,6 +198,24 @@ function HistoryMenu({
             }}
             className="min-w-24 p-1"
           >
+            {onCreate && (
+              <Menu.Item ripple onClick={onCreate} className="flex items-center gap-2">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 4h16v12H9l-5 4V4Zm8 3v6m-3-3h6" />
+                </svg>
+                新建会话
+              </Menu.Item>
+            )}
             <Menu.Item ripple onClick={onRemove} className="flex items-center gap-2 text-red-700">
               <svg
                 width="16"

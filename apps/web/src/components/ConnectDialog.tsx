@@ -14,10 +14,12 @@ export function ConnectDialog({
   onClose,
   onCreated,
   conversation,
+  projectContext,
 }: {
   onClose: () => void;
   onCreated: (conversation: ConversationInfo) => void;
   conversation?: ConversationInfo;
+  projectContext?: { project: ConversationInfo; localDeviceId: string };
 }) {
   const [selected, setSelected] = useState<PeerContact[]>([]);
   const [step, setStep] = useState(1);
@@ -29,6 +31,9 @@ export function ConnectDialog({
   const [error, setError] = useState('');
   const id = useRef(crypto.randomUUID());
   const locked = busy || connecting;
+  const fixedProject = projectContext?.project;
+  const requiredHost =
+    fixedProject?.hostId !== projectContext?.localDeviceId ? fixedProject?.hostId : undefined;
   async function next() {
     setBusy(true);
     setError('');
@@ -51,17 +56,19 @@ export function ConnectDialog({
     setBusy(true);
     setError('');
     try {
+      const memberIds = selected.map((p) => p.deviceId);
+      if (requiredHost) memberIds.unshift(requiredHost);
       const result = await request<ConversationInfo>(
         conversation ? '/api/conversations/' + conversation.id + '/invite' : '/api/conversations',
         {
           method: 'POST',
           body: conversation
-            ? { memberIds: selected.map((p) => p.deviceId) }
+            ? { memberIds }
             : {
                 id: id.current,
-                hostId: ownerId,
-                projectPath: project,
-                memberIds: selected.map((p) => p.deviceId),
+                hostId: fixedProject?.hostId ?? ownerId,
+                projectPath: fixedProject?.projectPath ?? project,
+                memberIds,
               },
         },
       );
@@ -83,14 +90,28 @@ export function ConnectDialog({
       <Dialog.Overlay>
         <Dialog.Content className="invite-dialog p-6" aria-labelledby="invite-title">
           <div className="invite-heading">
-            <small>{conversation ? '一起继续讨论' : `新聊天 · ${step} / 2`}</small>
+            <small>
+              {conversation ? '一起继续讨论' : fixedProject ? '新建会话' : `新聊天 · ${step} / 2`}
+            </small>
             <h2 id="invite-title">{step === 1 ? '邀请同事' : '选择会话项目'}</h2>
             <p>
-              {conversation
-                ? '新同事将从加入后的记录开始参与，会话项目保持不变。'
-                : step === 1
-                  ? '把需要一起讨论的同事加进来，也可以先创建自己的会话。'
-                  : '从你和同事开放的项目中选一个。创建后，会话将始终属于这个项目。'}
+              {conversation ? (
+                '新同事将从加入后的记录开始参与，会话项目保持不变。'
+              ) : fixedProject ? (
+                <>
+                  <strong title={fixedProject.projectPath}>
+                    {fixedProject.hostName ? fixedProject.hostName + ' / ' : ''}
+                    {fixedProject.projectName}
+                  </strong>
+                  {requiredHost
+                    ? '。项目所属人会自动加入，也可邀请其他同事。'
+                    : '。可以邀请同事，也可以创建个人会话。'}
+                </>
+              ) : step === 1 ? (
+                '把需要一起讨论的同事加进来，也可以先创建自己的会话。'
+              ) : (
+                '从你和同事开放的项目中选一个。创建后，会话将始终属于这个项目。'
+              )}
             </p>
           </div>
           {step === 1 ? (
@@ -99,7 +120,10 @@ export function ConnectDialog({
               onChange={setSelected}
               disabled={busy}
               onBusy={setConnecting}
-              excluded={conversation?.members?.map((m) => m.deviceId)}
+              excluded={
+                requiredHost ? [requiredHost] : conversation?.members?.map((m) => m.deviceId)
+              }
+              maxSelected={requiredHost ? 18 : undefined}
             />
           ) : (
             <div className="project-cascader" aria-label="会话项目二级选择器">
@@ -182,14 +206,17 @@ export function ConnectDialog({
                   上一步
                 </Button>
               )}
-              {step === 1 && !conversation ? (
+              {step === 1 && !conversation && !fixedProject ? (
                 <Button ripple disabled={locked} onClick={() => void next()}>
                   下一步：选择项目
                 </Button>
               ) : (
                 <Button
                   ripple
-                  disabled={locked || (conversation ? !selected.length : !project)}
+                  disabled={
+                    locked ||
+                    (conversation ? !selected.length : !(fixedProject?.projectPath ?? project))
+                  }
                   onClick={() => void submit()}
                 >
                   {busy ? '正在准备会话…' : conversation ? '邀请加入' : '创建会话'}
